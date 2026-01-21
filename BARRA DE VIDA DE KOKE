@@ -1,0 +1,199 @@
+--// ================== CONFIG ================== //
+local SETTINGS = {
+	ESP = true,
+	LINES = true
+}
+
+--// ================== SERVICES ================== //
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+local LP = Players.LocalPlayer
+
+--// ================== MENU ================== //
+local gui = Instance.new("ScreenGui")
+gui.Name = "ESPMenu"
+gui.ResetOnSpawn = false
+gui.Parent = LP:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.fromOffset(150, 100)
+frame.Position = UDim2.fromScale(0.5, 0.2)
+frame.BackgroundColor3 = Color3.fromRGB(20,20,20)
+frame.Active = true
+frame.Draggable = true
+frame.BorderSizePixel = 0
+
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0,10)
+
+local title = Instance.new("TextLabel", frame)
+title.Size = UDim2.new(1,0,0,24)
+title.BackgroundTransparency = 1
+title.Text = "ESP MENU BY CHINO"
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.TextColor3 = Color3.fromRGB(255,255,255)
+
+local function newButton(text, y)
+	local b = Instance.new("TextButton", frame)
+	b.Size = UDim2.new(1,-10,0,26)
+	b.Position = UDim2.fromOffset(5,y)
+	b.BackgroundColor3 = Color3.fromRGB(35,35,35)
+	b.Font = Enum.Font.Gotham
+	b.TextSize = 13
+	b.TextColor3 = Color3.fromRGB(255,255,255)
+	b.Text = text
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0,8)
+	return b
+end
+
+local espBtn = newButton("ESP: ON", 30)
+local lineBtn = newButton("LINES: ON", 60)
+
+espBtn.MouseButton1Click:Connect(function()
+	SETTINGS.ESP = not SETTINGS.ESP
+	espBtn.Text = SETTINGS.ESP and "ESP: ON" or "ESP: OFF"
+end)
+
+lineBtn.MouseButton1Click:Connect(function()
+	SETTINGS.LINES = not SETTINGS.LINES
+	lineBtn.Text = SETTINGS.LINES and "LINES: ON" or "LINES: OFF"
+end)
+
+-- F4 = ocultar menú
+UIS.InputBegan:Connect(function(i,gp)
+	if gp then return end
+	if i.KeyCode == Enum.KeyCode.F4 then
+		gui.Enabled = not gui.Enabled
+	end
+end)
+
+--// ================== ESP DATA ================== //
+local ESP = {}
+
+local function hide(tbl)
+	for _,v in pairs(tbl) do
+		v.Visible = false
+	end
+end
+
+local function createESP(plr)
+	if plr == LP then return end
+
+	local box = Drawing.new("Square")
+	box.Thickness = 2
+	box.Filled = false
+	box.Color = Color3.fromRGB(255,0,0)
+
+	local name = Drawing.new("Text")
+	name.Center = true
+	name.Outline = true
+	name.Size = 14
+	name.Color = Color3.fromRGB(255,255,255)
+
+	local line = Drawing.new("Line")
+	line.Thickness = 1.5
+	line.Color = Color3.fromRGB(255,0,0)
+
+	local hpBG = Drawing.new("Line")
+	hpBG.Thickness = 5
+	hpBG.Color = Color3.fromRGB(40,40,40)
+
+	local hp = Drawing.new("Line")
+	hp.Thickness = 4
+
+	local hpText = Drawing.new("Text")
+	hpText.Size = 12
+	hpText.Outline = true
+
+	ESP[plr] = {box,name,line,hpBG,hp,hpText}
+end
+
+local function removeESP(plr)
+	if ESP[plr] then
+		for _,v in pairs(ESP[plr]) do
+			v:Remove()
+		end
+		ESP[plr] = nil
+	end
+end
+
+for _,p in ipairs(Players:GetPlayers()) do
+	createESP(p)
+end
+Players.PlayerAdded:Connect(createESP)
+Players.PlayerRemoving:Connect(removeESP)
+
+--// ================== RENDER ================== //
+RunService.RenderStepped:Connect(function()
+	for plr,e in pairs(ESP) do
+		local c = plr.Character
+		local h = c and c:FindFirstChild("Humanoid")
+		local r = c and c:FindFirstChild("HumanoidRootPart")
+		local hd = c and c:FindFirstChild("Head")
+
+		if not (h and r and hd and h.Health > 0) then
+			hide(e)
+			continue
+		end
+
+		local rp, on = Camera:WorldToViewportPoint(r.Position)
+		local hp2D = Camera:WorldToViewportPoint(hd.Position)
+		if not on then
+			hide(e)
+			continue
+		end
+
+		-- ESP MASTER SWITCH
+		if not SETTINGS.ESP then
+			e[1].Visible = false
+			e[2].Visible = false
+			e[4].Visible = false
+			e[5].Visible = false
+			e[6].Visible = false
+		else
+			local height = math.abs(hp2D.Y - rp.Y) * 2
+			local width = height * 0.55
+
+			-- BOX
+			e[1].Size = Vector2.new(width, height)
+			e[1].Position = Vector2.new(rp.X - width/2, hp2D.Y)
+			e[1].Visible = true
+
+			-- NAME
+			e[2].Text = plr.Name
+			e[2].Position = Vector2.new(rp.X, hp2D.Y - 16)
+			e[2].Visible = true
+
+			-- HEALTH BAR
+			local pct = h.Health / h.MaxHealth
+			local x = rp.X + width/2 + 6
+			local topY = hp2D.Y
+			local bottomY = hp2D.Y + height
+
+			e[4].From = Vector2.new(x, topY)
+			e[4].To = Vector2.new(x, bottomY)
+			e[4].Visible = true
+
+			e[5].From = Vector2.new(x, bottomY)
+			e[5].To = Vector2.new(x, bottomY - height * pct)
+			e[5].Color = Color3.fromRGB(255,60,60):Lerp(Color3.fromRGB(60,255,120), pct)
+			e[5].Visible = true
+
+			e[6].Text = math.floor(h.Health)
+			e[6].Color = e[5].Color
+			e[6].Position = Vector2.new(x + 6, e[5].To.Y - 6)
+			e[6].Visible = true
+		end
+
+		-- LINES (INDEPENDIENTE)
+		if SETTINGS.LINES then
+			e[3].From = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y)
+			e[3].To = Vector2.new(hp2D.X, hp2D.Y)
+			e[3].Visible = true
+		else
+			e[3].Visible = false
+		end
+	end
+end)
